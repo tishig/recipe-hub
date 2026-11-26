@@ -330,3 +330,11 @@
   name_en: baking soda
   category: other
   added_by: seed
+- id: powdered-sugar
+  name_ja: 粉糖
+  name_en: powdered sugar
+  category: sugar-sweetener
+  aliases:
+    - 粉砂糖
+    - icing sugar
+  added_by: takehiro

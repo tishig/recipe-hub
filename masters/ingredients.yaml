@@ -338,3 +338,11 @@
     - 粉砂糖
     - icing sugar
   added_by: takehiro
+- id: earl-grey-tea
+  name_ja: アールグレイ茶葉
+  name_en: Earl Grey tea leaves
+  category: spice-herb
+  aliases:
+    - アールグレイ
+    - 紅茶葉
+  added_by: takehiro

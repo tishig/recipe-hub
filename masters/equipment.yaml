@@ -227,3 +227,8 @@
   name_en: plastic wrap
   category: consumable
   added_by: seed
+- id: cocotte
+  name_ja: ココット
+  name_en: cocotte ramekin
+  category: bakeware
+  added_by: takehiro

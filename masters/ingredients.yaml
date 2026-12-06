@@ -366,3 +366,10 @@
   category: meat
   parent: beef
   added_by: takehiro
+- id: chicken-tenderloin
+  name_ja: 鶏ささみ
+  name_en: chicken tenderloin
+  category: meat
+  aliases:
+    - ささみ
+  added_by: takehiro

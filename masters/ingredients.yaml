@@ -360,3 +360,9 @@
   aliases:
     - 豚肩ロース
   added_by: takehiro
+- id: beef-round
+  name_ja: 牛もも肉
+  name_en: beef round
+  category: meat
+  parent: beef
+  added_by: takehiro

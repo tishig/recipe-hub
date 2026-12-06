@@ -353,3 +353,10 @@
   aliases:
     - マッシュルーム
   added_by: takehiro
+- id: pork-shoulder
+  name_ja: 豚肩ロース肉
+  name_en: pork shoulder loin
+  category: meat
+  aliases:
+    - 豚肩ロース
+  added_by: takehiro

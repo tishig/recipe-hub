@@ -373,3 +373,10 @@
   aliases:
     - ささみ
   added_by: takehiro
+- id: kombu
+  name_ja: 昆布
+  name_en: kombu
+  category: other
+  aliases:
+    - だし昆布
+  added_by: takehiro

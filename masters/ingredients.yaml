@@ -380,3 +380,10 @@
   aliases:
     - だし昆布
   added_by: takehiro
+- id: bonito-flakes
+  name_ja: 鰹節
+  name_en: bonito flakes
+  category: seafood
+  aliases:
+    - かつお節
+  added_by: takehiro

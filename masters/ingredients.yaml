@@ -387,3 +387,8 @@
   aliases:
     - かつお節
   added_by: takehiro
+- id: pea-shoots
+  name_ja: 豆苗
+  name_en: pea shoots
+  category: vegetable
+  added_by: takehiro

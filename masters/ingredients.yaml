@@ -392,3 +392,10 @@
   name_en: pea shoots
   category: vegetable
   added_by: takehiro
+- id: soba-noodles
+  name_ja: 蕎麦
+  name_en: soba noodles
+  category: grain-flour
+  aliases:
+    - そば
+  added_by: takehiro

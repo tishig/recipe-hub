@@ -346,3 +346,10 @@
     - アールグレイ
     - 紅茶葉
   added_by: takehiro
+- id: brown-mushroom
+  name_ja: ブラウンマッシュルーム
+  name_en: brown mushrooms
+  category: vegetable
+  aliases:
+    - マッシュルーム
+  added_by: takehiro

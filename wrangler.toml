@@ -2,6 +2,10 @@ name = "recipe-hub"
 main = "worker/src/index.ts"
 compatibility_date = "2026-10-01"
 
+# 公開するURLは本番の1つだけにする。デプロイのたびに作られる「版ごとの試し見URL」は出さない
+workers_dev = true
+preview_urls = false
+
 [vars]
 GITHUB_REPO = "tishig/recipe-hub"
 GITHUB_BRANCH = "main"
@@ -27,6 +31,13 @@ namespace_id = "1002"
   [ratelimits.simple]
   limit = 120
   period = 60
+
+# サーバー内部の失敗を Cloudflare の管理画面で見られるように記録する。
+# リクエストごとの自動の記録（URLを含む）は切る: URLに ?key= で鍵を付ける人の鍵を、記録に残さないため
+[observability]
+enabled = true
+  [observability.logs]
+  invocation_logs = false
 
 # 秘密の値は wrangler secret put で登録する（このファイルには書かない）
 #   GITHUB_TOKEN : このリポジトリの Contents 読み書きだけを許可したGitHubの鍵

@@ -79,6 +79,12 @@ AI ──MCP──▶ Cloudflare Workers（レシピ専用MCPサーバー）
 - 同じ案内を MCP の prompts（`getting-started`）と resources（`recipe-hub://guide`）、および `GET /guide.md` でも読める。
 - `GET /skill/SKILL.md` は、スキルとして保存できる形の案内（Claude Code なら `~/.claude/skills/recipe-hub/SKILL.md` に置く）。保存は任意で、エージェントは利用者に確認してから保存する。鍵や個人の情報は含まない。
 
+## 利用条件とライセンス
+
+- 利用条件は `GET /terms`（`worker/src/terms.ts`）。招待ページと、エージェントへの案内（`get_started`）から示す。鍵を受け取ると同意したことになる。
+- コードは MIT License（`LICENSE`）。レシピ・マスターリスト・互換表は CC BY 4.0（`LICENSE-CONTENT.md`）。
+- 権利の侵害の申し出や削除の依頼は、このリポジトリの Issues で受ける。
+
 ## 公開にあたっての守り
 
 | 守り | 内容 |
@@ -176,7 +182,7 @@ cp .dev.vars.example .dev.vars                  # 試験用の設定
 npm run db:init:local && npm run db:load:local
 node test/mock-github.mjs &                     # GitHubのかわり（ファイルは test/out-* に出る）
 npx wrangler dev &                              # http://localhost:8787
-node test/scenario.mjs                          # 登録・改訂・フォーク・マスター・絞り込み・出典・一部だけの改訂・招待と鍵・案内・公開に向けた守りなど121項目
+node test/scenario.mjs                          # 登録・改訂・フォーク・マスター・絞り込み・出典・一部だけの改訂・招待と鍵・案内・公開に向けた守りなど124項目
 ```
 
 ## 第1版でできないこと

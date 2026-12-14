@@ -334,7 +334,7 @@ expect("/skill/SKILL.md はスキルの形で、鍵を含まない", res.status 
 
 res = await fetch(`${BASE}/terms`);
 html = await res.text();
-expect("/terms で利用条件が読める", res.status === 200 && html.includes("CC BY 4.0") && html.includes("/issues") && res.headers.get("x-frame-options") === "DENY");
+expect("/terms で利用条件が読める", res.status === 200 && html.includes("CC BY 4.0") && html.includes("招待した人") && !html.includes("github.com") && res.headers.get("x-frame-options") === "DENY");
 r = await tool("get_started", {});
 expect("案内に利用条件が入っている", r.data.terms_url.endsWith("/terms") && r.data.terms.length >= 5 && r.data.guide.includes("/terms"), r.text);
 res = await fetch(inviteUrl);

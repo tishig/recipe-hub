@@ -166,7 +166,7 @@ export default {
     if (req.method === "GET" && url.pathname === "/guide.md") return text(guideMarkdown(url.origin), 200, "text/markdown", { "Cache-Control": "public, max-age=300" });
     if (req.method === "GET" && url.pathname === "/skill/SKILL.md") return text(skillMarkdown(url.origin), 200, "text/markdown", { "Cache-Control": "public, max-age=300" });
 
-    if (req.method === "GET" && url.pathname === "/terms") return termsPage(env.GITHUB_REPO);
+    if (req.method === "GET" && url.pathname === "/terms") return termsPage();
 
     // 招待された人が鍵を受け取るページ
     if (url.pathname.startsWith("/invite/")) {

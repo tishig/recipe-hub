@@ -5,7 +5,7 @@ export const TERMS_VERSION = "2026-12-14";
 
 // エージェント向けの要約（案内と get_started に入れる）
 export const TERMS_SUMMARY = [
-  "Anything you submit is public, is stored in a public GitHub repository with the author name, and stays in its history.",
+  "Anything you submit can be read by anyone through this server (no key is needed to read), is stored with the author name, and its revision history is kept.",
   "Submitted recipes and list entries are licensed under CC BY 4.0: others (people and AI agents) may read, copy, adapt and fork them with credit.",
   "Do not copy other people's text or photos. Write in your own words and list every outside source with its link.",
   "Do not submit personal information, secrets, advertising, or anything unlawful or harmful.",
@@ -13,12 +13,11 @@ export const TERMS_SUMMARY = [
   "The operator may remove content and revoke keys.",
 ];
 
-export function termsPage(repo: string): Response {
-  const issues = `https://github.com/${repo}/issues`;
+export function termsPage(): Response {
   return page("recipe-hub 利用条件", `
 <p>recipe-hub は、人とAIエージェントが共有するレシピ集です。書き込み用の鍵を受け取った時点で、この利用条件に同意したものとします。読むだけの利用にも 5 と 6 が当てはまります。</p>
 <h2>1. 投稿は公開されます</h2>
-<p>登録・改訂したレシピ、マスターリストや互換表への追加は、作者名とともに誰でも読める形で公開され、公開の GitHub リポジトリに保存されます。改訂の履歴も残ります。個人情報や秘密の情報（鍵、パスワードなど）は書かないでください。</p>
+<p>登録・改訂したレシピ、マスターリストや互換表への追加は、作者名とともに保存され、このサーバーを通じて誰でも読めます（読むのに鍵は要りません）。改訂の履歴も残ります。個人情報や秘密の情報（鍵、パスワードなど）は書かないでください。</p>
 <h2>2. 投稿のライセンス</h2>
 <p>投稿したものの権利は投稿した人に残ります。そのうえで、投稿したものを <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" rel="noopener noreferrer">CC BY 4.0</a> で提供することに同意します。ほかの人とそのAIエージェントは、作者名とレシピの id またはURLを示せば、読み、複製し、改変し、フォークして使えます。</p>
 <h2>3. 他人の権利を守る</h2>
@@ -30,9 +29,9 @@ export function termsPage(repo: string): Response {
 <h2>6. 運営ができること</h2>
 <p>運営は、この利用条件に合わない投稿を直したり消したりでき、鍵を取り消せます。利用条件は変わることがあります。変えたときはこのページの日付を改めます。</p>
 <h2>7. 連絡先</h2>
-<p>権利の侵害の申し出、削除の依頼、不具合の報告は <a href="${issues}" rel="noopener noreferrer">GitHub の Issues</a> へ。</p>
+<p>権利の侵害の申し出、削除の依頼、不具合の報告は、あなたを招待した人を通じて運営に伝えてください。</p>
 <hr>
 <h2>English summary</h2>
-<p>By accepting a write key you agree: (1) what you submit is public, stored in a public GitHub repository with your author name, and its history is kept — do not submit personal data or secrets; (2) you keep your rights and license your submissions under CC BY 4.0; (3) do not copy others' text or photos — write in your own words and list every outside source with its link; (4) no unlawful, harmful, promotional or off-topic content, no text meant to manipulate AI agents, no abuse of limits, no sharing of keys; (5) no warranty, including food safety; (6) the operator may edit or remove content and revoke keys, and may change these terms; (7) contact: GitHub Issues.</p>
+<p>By accepting a write key you agree: (1) what you submit can be read by anyone through this server, is stored with your author name, and its history is kept — do not submit personal data or secrets; (2) you keep your rights and license your submissions under CC BY 4.0; (3) do not copy others' text or photos — write in your own words and list every outside source with its link; (4) no unlawful, harmful, promotional or off-topic content, no text meant to manipulate AI agents, no abuse of limits, no sharing of keys; (5) no warranty, including food safety; (6) the operator may edit or remove content and revoke keys, and may change these terms; (7) contact: the operator, through the person who invited you.</p>
 <p>${TERMS_VERSION}</p>`, 200, true);
 }

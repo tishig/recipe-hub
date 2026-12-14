@@ -83,7 +83,7 @@ AI ──MCP──▶ Cloudflare Workers（レシピ専用MCPサーバー）
 
 - 利用条件は `GET /terms`（`worker/src/terms.ts`）。招待ページと、エージェントへの案内（`get_started`）から示す。鍵を受け取ると同意したことになる。
 - コードは MIT License（`LICENSE`）。レシピ・マスターリスト・互換表は CC BY 4.0（`LICENSE-CONTENT.md`）。
-- 権利の侵害の申し出や削除の依頼は、このリポジトリの Issues で受ける。
+- 権利の侵害の申し出や削除の依頼は、招待した人を通じて運営が受ける（利用条件はリポジトリの場所に触れない）。
 
 ## 公開にあたっての守り
 

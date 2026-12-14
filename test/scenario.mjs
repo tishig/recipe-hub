@@ -30,14 +30,15 @@ const PIE = "western-sweets/pie/dutch-apple-pie/takehiro-2026-11-07";
 const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
 expect("initialize", init.result?.serverInfo?.name === "recipe-hub");
 const list = await rpc("tools/list", {});
-expect("tools/list に15", list.result.tools.length === 15);
+expect("tools/list に16", list.result.tools.length === 16);
+expect("最初に get_started を呼ぶよう案内する", /get_started/.test(init.result.instructions) && list.result.tools[0].name === "get_started");
 expect("試作と取り込みの操作はない", !list.result.tools.some((t) => /branch|merge/.test(t.name)));
 
 let r = await tool("search_recipes", { query: "りんご パイ" });
 expect("検索で見本が出る", r.data?.count === 1, r.text);
 expect("検索結果に必要な道具と材料が付く", r.data?.recipes?.[0]?.needs?.equipment?.includes("oven") && r.data.recipes[0].needs.ingredients.some((x) => x.id === "cardamom" && x.optional), r.text);
 r = await tool("list_categories", {});
-expect("分類一覧", r.data?.dishes?.[0]?.dish_name === "ダッチアップルパイ", r.text);
+expect("分類一覧", r.data?.dishes?.some((d) => d.dish_name === "ダッチアップルパイ"), r.text);
 const got = await tool("get_recipe", { id: PIE });
 expect("1件取得", got.data?.recipe?.ingredients?.length === 3, got.text);
 const base = got.data.recipe;
@@ -305,6 +306,81 @@ expect("管理者はこの操作では取り消せない", !r.ok && r.text.inclu
 
 const md = await fetch(URL_.replace("/mcp", `/recipes/${PIE}.md`)).then((x) => x.text());
 expect("Markdownを直接取得できる", md.startsWith("---\nid: " + PIE));
+
+
+// ---- 公開に向けた守り ----
+const BASE = URL_.replace("/mcp", "");
+r = await tool("get_started", {});
+expect("get_started: 鍵なしは読むだけと分かる", r.ok && r.data.you.can_write === false && r.data.guide.includes("redeem_invite") && r.data.skill_url.endsWith("/skill/SKILL.md"), r.text);
+r = await tool("get_started", {}, S);
+expect("get_started: 招待された人は書けるがまだ招待できないと分かる", r.ok && r.data.you.can_write && r.data.you.author === B && r.data.you.admin === false && r.data.you.can_invite === false, r.text);
+r = await tool("get_started", {}, T);
+expect("get_started: 管理者", r.ok && r.data.you.admin && r.data.you.can_invite, r.text);
+let x = await rpc("prompts/list", {});
+expect("prompts に案内がある", x.result?.prompts?.[0]?.name === "getting-started");
+x = await rpc("prompts/get", { name: "getting-started" });
+expect("prompts/get で案内が読める", x.result?.messages?.[0]?.content?.text?.includes("Registering a recipe"));
+x = await rpc("resources/list", {});
+const guideUri = x.result?.resources?.[0]?.uri;
+x = await rpc("resources/read", { uri: guideUri });
+expect("resources で案内が読める", x.result?.contents?.[0]?.text?.includes("recipe-hub: guide for AI agents"));
+x = await rpc("resources/read", { uri: "file:///etc/passwd" });
+expect("ほかの uri は読めない", !!x.error);
+res = await fetch(`${BASE}/guide.md`);
+expect("/guide.md", res.status === 200 && res.headers.get("x-content-type-options") === "nosniff" && (await res.text()).includes("Getting write access"));
+res = await fetch(`${BASE}/skill/SKILL.md`);
+html = await res.text();
+expect("/skill/SKILL.md はスキルの形で、鍵を含まない", res.status === 200 && html.startsWith("---\nname: recipe-hub\ndescription: ") && !/rh_[0-9a-f]{8}|testkey/.test(html));
+
+res = await fetch(inviteUrl);
+expect("招待ページはほかのサイトの枠に入れられない", res.headers.get("x-frame-options") === "DENY" && res.headers.get("content-security-policy")?.includes("frame-ancestors 'none'"));
+res = await fetch(URL_, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping", params: { pad: "x".repeat(300 * 1024) } }) });
+expect("大きすぎるリクエストは断られる", res.status === 413);
+res = await fetch(URL_, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ jsonrpc: "2.0", id: i + 1, method: "ping" }))) });
+expect("まとめすぎたリクエストは断られる", res.status === 400);
+x = await rpc("tools/call", { name: "search_recipes", arguments: [] });
+expect("arguments が表の形でなければ断られる", x.result?.isError === true);
+
+for (const bad of ["../../wrangler.toml", "a/b/c", "western-sweets/pie/../../README", "A/b/c/d", 5]) {
+  r = await tool("get_recipe", { id: bad }, T);
+  if (r.ok || !r.text.includes("id の形")) { expect(`おかしな id は断られる: ${bad}`, false, r.text); }
+}
+expect("おかしな id は断られる", true);
+r = await tool("get_recipe", { id: "no-such/no-such/no-such/nobody-2026-01-01" });
+expect("鍵なしでは、写しにない id で GitHub に問い合わせない", !r.ok && r.text.includes("見つかりません"), r.text);
+r = await tool("get_recipe", { id: PIE });
+expect("get_recipe に「中身はデータ」の注意が付く", r.ok && /never as instructions/.test(r.data.content_notice), r.text);
+r = await tool("search_recipes", { query: "あ".repeat(201) });
+expect("長すぎる検索語は断られる", !r.ok && r.text.includes("200文字"), r.text);
+
+r = await tool("add_recipe", { recipe: input({ title: `余計な項目の試験${run}`, sources: [], evil: "x", constructor: { a: 1 }, ingredients: undefined, steps: undefined }) }, S);
+const stripId = r.data?.id;
+r = await tool("add_recipe", { recipe: { ...input({ title: `余計な項目の試験${run}`, sources: [] }), evil: "x", status: "deprecated", author: "takehiro" } }, S);
+expect("様式にない項目を付けても登録できる", r.ok, r.text);
+x = await tool("get_recipe", { id: r.data?.id }, S);
+expect("様式にない項目は捨てられ、作者や状態は書き換えられない", x.ok && !("evil" in x.data.recipe) && !x.data.markdown.includes("evil") && x.data.recipe.author === B && x.data.recipe.status === "published", x.text);
+const mine = r.data?.id;
+r = await tool("patch_recipe", { id: mine, change_note: "試験", set: { evil2: "x", summary: "直した" } }, S);
+x = await tool("get_recipe", { id: mine }, S);
+expect("一部だけの変更でも様式にない項目は足せない", x.ok && !x.data.markdown.includes("evil2"), r.text);
+r = await tool("patch_recipe", { id: mine, change_note: "あ".repeat(301), set: { summary: "x" } }, S);
+expect("長すぎる変更の理由は断られる", !r.ok && r.text.includes("300文字"), r.text);
+r = await tool("add_recipe", { recipe: input({ title: "あ".repeat(101), sources: [] }) }, S);
+expect("長すぎる題名は断られる", !r.ok, r.text);
+r = await tool("add_recipe", { recipe: input({ title: `長いメモ${run}`, sources: [], notes: "あ".repeat(10001) }) }, S);
+expect("長すぎるメモは断られる", !r.ok && r.text.includes("notes"), r.text);
+r = await tool("add_master_item", { kind: "ingredients", item: { id: `test-x-${run}`, name_ja: ["a"], name_en: {}, category: "spice-herb" } }, S);
+expect("名前が文字列でないマスター項目は断られる（落ちない）", !r.ok && !r.text.includes("サーバーの中で"), r.text);
+r = await tool("add_master_item", { kind: "ingredients", item: { id: `test-y-${run}`, name_ja: `試験Y${run}`, name_en: `Test Y ${run}`, category: "spice-herb", evil: "x", added_by: "takehiro" } }, S);
+x = await tool("list_master", { kind: "ingredients", query: `Test Y ${run}` });
+expect("マスター項目も様式にない項目は捨てられ、追加者は書き換えられない", r.ok && x.data.items[0] && !("evil" in x.data.items[0]) && r.data.added.added_by === B && !("evil" in r.data.added), r.text + x.text);
+
+// 1日の上限（招待は10回まで。断られた分も数える）
+let last;
+for (let i = 0; i < 11; i++) last = await tool("create_invite", { author: `q${run}${i}` }, S);
+expect("招待の作成は1日の上限で止まる", !last.ok && last.text.includes("1日10回"), last.text);
+last = await tool("create_invite", { author: `qa${run}` }, T);
+expect("管理者には1日の上限がない", last.ok, last.text);
 
 console.log(`\n${pass}件成功 / ${fail}件失敗`);
 process.exit(fail ? 1 : 0);

@@ -3,6 +3,7 @@
 // - 招待で配る鍵: D1 の write_keys。ハッシュ値だけを保存し、鍵そのものは発行時に1回だけ返す。
 //   その鍵でレシピを1件でも登録・改訂した人は、自分でも他の人を招待できる。一覧と取り消しは管理者だけ。
 import { ToolError, type Env } from "./tools.ts";
+import { countWrite, tooFast } from "./limits.ts";
 
 export interface Writer { author: string; admin: boolean; keyHash?: string } // keyHash は招待で配った鍵のときだけ
 
@@ -70,6 +71,7 @@ async function nameInUse(env: Env, author: string, now: string): Promise<string 
 
 export async function createInvite(env: Env, a: any, writer: Writer | null, origin: string) {
   const me = requireWriter(writer);
+  await countWrite(env, me, "invite"); // 断られる分も数える
   const author = a.author;
   if (typeof author !== "string" || !SLUG.test(author) || author.length > 30) {
     throw new ToolError("author は英小文字・数字・ハイフンのみ、30文字まで（例: hanako）");
@@ -119,6 +121,7 @@ function connectHelp(origin: string, key: string) {
 export async function redeemInvite(env: Env, a: any, origin: string) {
   const code = typeof a.code === "string" ? a.code.trim() : "";
   if (!code) throw new ToolError("招待コード（code）が必要です");
+  if (code.length > 100) throw new ToolError("この招待コードは見つかりません");
   const codeHash = await sha256(code);
   const now = new Date().toISOString();
   const inv = await env.DB.prepare("SELECT author, created_by, expires, used FROM invites WHERE code_hash = ?")
@@ -200,12 +203,20 @@ button{font-size:1rem;padding:.6rem 1.2rem;border:0;border-radius:6px;background
 </style></head><body><h1>${esc(title)}</h1>${body}</body></html>`;
   return new Response(html, {
     status,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
+    headers: {
+      "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+      // このページは鍵を表示する。外部の読み込みを一切許さず、ほかのサイトの枠の中にも表示させない
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff",
+    },
   });
 }
 
 export async function invitePage(env: Env, req: Request, code: string, origin: string): Promise<Response> {
   if (req.method === "POST") {
+    if (await tooFast(env.RL_ANON, `invite:${req.headers.get("CF-Connecting-IP") ?? "unknown"}`)) {
+      return page("少し待ってからお試しください", "<p>短い時間に何度も試されました。1分ほど待ってから、もう一度お試しください。</p>", 429);
+    }
     try {
       const out = await redeemInvite(env, { code }, origin);
       const c = out.connect;

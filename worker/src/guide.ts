@@ -2,6 +2,7 @@
 // 同じ文面を、get_started（道具）、MCP の prompts / resources、/guide.md、/skill/SKILL.md から配る。
 import type { Env } from "./tools.ts";
 import type { Writer } from "./keys.ts";
+import { TERMS_SUMMARY } from "./terms.ts";
 
 export const GUIDE_URI = "recipe-hub://guide";
 export const GUIDE_PROMPT = "getting-started";
@@ -34,6 +35,9 @@ Reading and searching need no key. Writing needs the user's own write key.
 
 - The user needs an invite from someone who already writes here. An invite is a link
   (${origin}/invite/inv_...) or a code (inv_...). It works once.
+- Accepting a key means accepting the terms (${origin}/terms). Before you call redeem_invite, tell the user
+  the main points and get their OK:
+${TERMS_SUMMARY.map((t) => `  - ${t}`).join("\n")}
 - Either the user opens the link in a browser and presses the button, or you call redeem_invite with the code.
 - The key is shown only once. The user then reconnects this MCP server with the key:
   header \`Authorization: Bearer <key>\`, or for clients that only take a URL, \`${origin}/mcp?key=<key>\`.
@@ -120,6 +124,8 @@ export async function getStarted(env: Env, writer: Writer | null, origin: string
     guide: guideMarkdown(origin),
     guide_url: `${origin}/guide.md`,
     skill_url: `${origin}/skill/SKILL.md`,
+    terms_url: `${origin}/terms`,
+    terms: TERMS_SUMMARY,
     note: "Nothing needs to be installed. Saving the guide as a skill is optional; ask the user first.",
   };
 }

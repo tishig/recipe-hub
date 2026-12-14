@@ -3,6 +3,7 @@
 import { RECIPE_ID } from "../../shared/recipe.ts";
 import { callTool, TOOL_DEFS, ToolError, type Env } from "./tools.ts";
 import { invitePage, resolveWriter, type Writer } from "./keys.ts";
+import { termsPage } from "./terms.ts";
 import { GUIDE_PROMPT, GUIDE_URI, guideMarkdown, skillMarkdown } from "./guide.ts";
 import { MAX_BATCH, MAX_BODY_BYTES, tooFast } from "./limits.ts";
 
@@ -165,6 +166,8 @@ export default {
     if (req.method === "GET" && url.pathname === "/guide.md") return text(guideMarkdown(url.origin), 200, "text/markdown", { "Cache-Control": "public, max-age=300" });
     if (req.method === "GET" && url.pathname === "/skill/SKILL.md") return text(skillMarkdown(url.origin), 200, "text/markdown", { "Cache-Control": "public, max-age=300" });
 
+    if (req.method === "GET" && url.pathname === "/terms") return termsPage();
+
     // 招待された人が鍵を受け取るページ
     if (url.pathname.startsWith("/invite/")) {
       let code = "";
@@ -173,7 +176,7 @@ export default {
     }
 
     if (req.method === "GET" && url.pathname === "/") {
-      return text(`recipe-hub: AIエージェント向けレシピ集\nMCP: POST ${url.origin}/mcp\n使い方（エージェント向け）: GET ${url.origin}/guide.md\nスキルとして保存する場合: GET ${url.origin}/skill/SKILL.md\nレシピ本文: GET ${url.origin}/recipes/<id>.md\n`);
+      return text(`recipe-hub: AIエージェント向けレシピ集\nMCP: POST ${url.origin}/mcp\n使い方（エージェント向け）: GET ${url.origin}/guide.md\nスキルとして保存する場合: GET ${url.origin}/skill/SKILL.md\n利用条件: GET ${url.origin}/terms\nレシピ本文: GET ${url.origin}/recipes/<id>.md\n`);
     }
     return text("見つかりません", 404);
   },

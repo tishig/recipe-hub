@@ -332,7 +332,13 @@ res = await fetch(`${BASE}/skill/SKILL.md`);
 html = await res.text();
 expect("/skill/SKILL.md はスキルの形で、鍵を含まない", res.status === 200 && html.startsWith("---\nname: recipe-hub\ndescription: ") && !/rh_[0-9a-f]{8}|testkey/.test(html));
 
+res = await fetch(`${BASE}/terms`);
+html = await res.text();
+expect("/terms で利用条件が読める", res.status === 200 && html.includes("CC BY 4.0") && html.includes("招待した人") && !html.includes("github.com") && res.headers.get("x-frame-options") === "DENY");
+r = await tool("get_started", {});
+expect("案内に利用条件が入っている", r.data.terms_url.endsWith("/terms") && r.data.terms.length >= 5 && r.data.guide.includes("/terms"), r.text);
 res = await fetch(inviteUrl);
+expect("招待ページに利用条件への同意がある", (await res.clone().text()).includes('href="/terms"'));
 expect("招待ページはほかのサイトの枠に入れられない", res.headers.get("x-frame-options") === "DENY" && res.headers.get("content-security-policy")?.includes("frame-ancestors 'none'"));
 res = await fetch(URL_, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping", params: { pad: "x".repeat(300 * 1024) } }) });
 expect("大きすぎるリクエストは断られる", res.status === 413);

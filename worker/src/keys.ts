@@ -189,9 +189,10 @@ export async function revokeWriter(env: Env, a: any, writer: Writer | null) {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-function page(title: string, body: string, status = 200): Response {
+// pub: 誰に見せてもよいページ（利用条件）。それ以外は、鍵を表示しうるので保存も検索もさせない
+export function page(title: string, body: string, status = 200, pub = false): Response {
   const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">${pub ? "" : '<meta name="robots" content="noindex">'}
 <title>${esc(title)}</title>
 <style>
 body{font-family:system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;line-height:1.7;color:#222;background:#fafafa}
@@ -204,7 +205,7 @@ button{font-size:1rem;padding:.6rem 1.2rem;border:0;border-radius:6px;background
   return new Response(html, {
     status,
     headers: {
-      "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+      "Content-Type": "text/html; charset=utf-8", "Cache-Control": pub ? "public, max-age=300" : "no-store", "Referrer-Policy": "no-referrer",
       // このページは鍵を表示する。外部の読み込みを一切許さず、ほかのサイトの枠の中にも表示させない
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
       "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff",
@@ -229,6 +230,7 @@ export async function invitePage(env: Env, req: Request, code: string, origin: s
 <pre>${esc(c.url_only_clients)}</pre>
 <h2>鍵だけ</h2>
 <pre>${esc(out.write_key)}</pre>
+<p>投稿には<a href="/terms">利用条件</a>が当てはまります。</p>
 <p>設定したら、エージェントに「このレシピを recipe-hub に登録して」と頼めば使えます。</p>`);
     } catch (err) {
       if (err instanceof ToolError) return page("鍵を発行できませんでした", `<p>${esc(err.message)}</p>`, 400);
@@ -240,5 +242,6 @@ export async function invitePage(env: Env, req: Request, code: string, origin: s
   return page("recipe-hub への招待", `
 <p>AIエージェントからレシピを登録・改訂するための、書き込み用の鍵を受け取れます。</p>
 <p>下のボタンを押すと鍵が<b>1回だけ</b>表示されます。エージェントに設定できる状態で押してください。</p>
-<form method="post"><button type="submit">鍵を受け取る</button></form>`);
+<p>鍵を受け取ると、<a href="/terms">利用条件</a>に同意したことになります（投稿は公開され、CC BY 4.0 でほかの人が再利用できます）。</p>
+<form method="post"><button type="submit">利用条件に同意して鍵を受け取る</button></form>`);
 }

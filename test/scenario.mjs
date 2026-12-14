@@ -234,9 +234,23 @@ r = await tool("redeem_invite", { code: "inv_00000000000000000000000000000000" }
 expect("でたらめな招待コードは断られる", !r.ok, r.text);
 r = await tool("redeem_invite", { code });
 expect("招待コードで鍵を受け取れる（鍵なしの接続から）", r.ok && r.data.author === A && r.data.write_key.startsWith("rh_") && r.data.connect.url_only_clients.includes(r.data.write_key), r.text);
-const J = r.data?.write_key;
+const J0 = r.data?.write_key;
 r = await tool("redeem_invite", { code });
-expect("同じ招待コードは2回使えない", !r.ok && r.text.includes("使われて"), r.text);
+const J = r.data?.write_key;
+expect("鍵が使われる前なら、同じ招待で受け取り直せる（別の鍵になる）", r.ok && !!J && J !== J0, r.text);
+r = await tool("get_started", {}, J0);
+expect("受け取り直すと、前の鍵は使えなくなる", r.ok && r.data.you.can_write === false, r.text);
+r = await tool("list_writers", {}, T);
+expect("受け取っただけの鍵は「未接続」と分かり、招待も残っている", r.ok && r.data.writers.filter((w) => w.author === A).length === 1
+  && r.data.writers.find((w) => w.author === A).connected === false && r.data.pending_invites.some((i) => i.author === A), r.text);
+r = await tool("get_started", {}, J);
+expect("新しい鍵で接続できる", r.ok && r.data.you.author === A, r.text);
+r = await tool("redeem_invite", { code });
+expect("鍵が一度使われたら、その招待はもう使えない", !r.ok && r.text.includes("使われて"), r.text);
+r = await tool("get_started", {}, J);
+expect("招待が終わっても、接続済みの鍵はそのまま使える", r.ok && r.data.you.can_write, r.text);
+r = await tool("list_writers", {}, T);
+expect("接続すると「接続済み」になり、招待は一覧から消える", r.ok && r.data.writers.find((w) => w.author === A).connected === true && !r.data.pending_invites.some((i) => i.author === A), r.text);
 r = await tool("create_invite", { author: `early-${run}` }, J);
 expect("レシピを登録・改訂する前は招待を作れない", !r.ok && r.text.includes("1件以上"), r.text);
 r = await tool("add_master_item", { kind: "ingredients", item: { id: `pre-spice-${run}`, name_ja: `登録前の香辛料${run}`, name_en: `Pre spice ${run}`, category: "spice-herb" } }, J);
@@ -285,12 +299,19 @@ let res = await fetch(inviteUrl);
 expect("招待ページを開いただけでは招待は使われない", res.status === 200 && !(await res.text()).includes("rh_"));
 res = await fetch(inviteUrl, { method: "POST" });
 let html = await res.text();
-const S = html.match(/rh_[0-9a-f]{48}/)?.[0];
-expect("招待ページのボタンで鍵が出る", res.status === 200 && !!S && res.headers.get("cache-control") === "no-store", html.slice(0, 200));
+const S0 = html.match(/rh_[0-9a-f]{48}/)?.[0];
+expect("招待ページのボタンで鍵と、ChatGPT・Claude への登録の手順が出る", res.status === 200 && !!S0 && res.headers.get("cache-control") === "no-store"
+  && html.includes("ChatGPT") && html.includes("claude.ai") && html.includes(`/mcp?key=${S0}`), html.slice(0, 200));
 res = await fetch(inviteUrl, { method: "POST" });
-expect("招待ページでも2回目は断られる", res.status === 400);
+html = await res.text();
+const S = html.match(/rh_[0-9a-f]{48}/)?.[0];
+expect("ページを閉じても、開き直して受け取り直せる", res.status === 200 && !!S && S !== S0);
+r = await tool("add_master_item", { kind: "ingredients", item: { id: `test-old-${run}`, name_ja: `試験の古い鍵${run}`, name_en: `Test old ${run}`, category: "spice-herb" } }, S0);
+expect("受け取り直す前の鍵では書き込めない", !r.ok && r.text.includes("鍵"), r.text);
 r = await tool("add_master_item", { kind: "ingredients", item: { id: `test-spice-${run}`, name_ja: `試験の香辛料${run}`, name_en: `Test spice ${run}`, category: "spice-herb" } }, S);
 expect("ページで受け取った鍵で書き込める", r.ok, r.text);
+res = await fetch(inviteUrl, { method: "POST" });
+expect("鍵が使われたあとは、招待ページでも断られる", res.status === 400);
 
 // 取り消し
 r = await tool("revoke_writer", { author: A }, T);

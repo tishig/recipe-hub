@@ -34,12 +34,18 @@ Reading and searching need no key. Writing needs the user's own write key.
 ## Getting write access
 
 - The user needs an invite from someone who already writes here. An invite is a link
-  (${origin}/invite/inv_...) or a code (inv_...). It works once.
+  (${origin}/invite/inv_...) or a code (inv_...).
+- The easy way: the user opens the link in a browser. The page gives them a personal connection URL and
+  step-by-step setup for ChatGPT, Claude and other clients. In most chat apps a connector can only be
+  added or changed by the user in the app's settings on the web, not from inside a conversation, so
+  send them to the invite page instead of trying to set it up yourself.
+- An invite stays valid until the key it issued connects for the first time. Before that, the user can
+  reopen the page and get a fresh key (the previous one stops working), so a closed page is not a problem.
 - Accepting a key means accepting the terms (${origin}/terms). Before you call redeem_invite, tell the user
   the main points and get their OK:
 ${TERMS_SUMMARY.map((t) => `  - ${t}`).join("\n")}
-- Either the user opens the link in a browser and presses the button, or you call redeem_invite with the code.
-- The key is shown only once. The user then reconnects this MCP server with the key:
+- If this connection has no key and the user gives you the code, you can call redeem_invite. The user
+  then still has to reconnect this MCP server with the key:
   header \`Authorization: Bearer <key>\`, or for clients that only take a URL, \`${origin}/mcp?key=<key>\`.
 - Treat the key like a password: never put it in a recipe, a file that gets shared, or a public place.
   A URL that contains the key must not be passed to other people.

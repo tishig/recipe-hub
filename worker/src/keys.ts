@@ -1,6 +1,7 @@
 // 書き込み用の鍵と招待
 // - 管理者の鍵: 秘密の値 WRITE_KEYS（{"<鍵>": "<作者名>"}）。全員の鍵と招待を見られ、取り消せる。
-// - 招待で配る鍵: D1 の write_keys。ハッシュ値だけを保存し、鍵そのものは発行時に1回だけ返す。
+// - 招待で配る鍵: D1 の write_keys。ハッシュ値だけを保存し、鍵そのものは発行時にだけ返す。
+//   招待は、受け取った鍵が初めて使われる（その鍵で接続する）まで有効。それまでは受け取り直せて、前の鍵は消える。
 //   その鍵でレシピを1件でも登録・改訂した人は、自分でも他の人を招待できる。一覧と取り消しは管理者だけ。
 import { ToolError, type Env } from "./tools.ts";
 import { countWrite, tooFast } from "./limits.ts";
@@ -31,13 +32,28 @@ export async function resolveWriter(env: Env, key: string | null): Promise<Write
   if (!key) return null;
   const map = admins(env);
   if (Object.prototype.hasOwnProperty.call(map, key)) return { author: map[key], admin: true };
+  const keyHash = await sha256(key);
   try {
-    const keyHash = await sha256(key);
-    const row = await env.DB.prepare("SELECT author FROM write_keys WHERE key_hash = ? AND revoked IS NULL")
-      .bind(keyHash).first<{ author: string }>();
-    return row ? { author: row.author, admin: false, keyHash } : null;
+    const row = await env.DB.prepare("SELECT author, first_used, invite_hash FROM write_keys WHERE key_hash = ? AND revoked IS NULL")
+      .bind(keyHash).first<{ author: string; first_used: string | null; invite_hash: string | null }>();
+    if (!row) return null;
+    if (!row.first_used) {
+      // この鍵での最初の接続。ここで招待を使用済みにする（以後、招待から鍵を受け取り直せない）
+      const now = new Date().toISOString();
+      const [mine] = await env.DB.batch([
+        env.DB.prepare("UPDATE write_keys SET first_used = ? WHERE key_hash = ? AND first_used IS NULL AND revoked IS NULL").bind(now, keyHash),
+        env.DB.prepare("UPDATE invites SET used = ? WHERE code_hash = ? AND used IS NULL").bind(now, row.invite_hash ?? ""),
+      ]);
+      // 同時に受け取り直されて、この鍵が消えていた場合
+      if (!mine.meta.changes && !(await env.DB.prepare("SELECT 1 FROM write_keys WHERE key_hash = ? AND revoked IS NULL").bind(keyHash).first())) return null;
+    }
+    return { author: row.author, admin: false, keyHash };
   } catch {
-    return null; // 表がまだ無い（プログラムの公開が表の作成より先になった）場合など
+    // 列や表がまだ無い（プログラムの公開が表の変更より先になった）場合。古い形で引き直す
+    try {
+      const row = await env.DB.prepare("SELECT author FROM write_keys WHERE key_hash = ? AND revoked IS NULL").bind(keyHash).first<{ author: string }>();
+      return row ? { author: row.author, admin: false, keyHash } : null;
+    } catch { return null; }
   }
 }
 
@@ -105,7 +121,7 @@ export async function createInvite(env: Env, a: any, writer: Writer | null, orig
     .bind(await sha256(code), author, me.author, now.toISOString(), expires).run();
   return {
     author, invite_code: code, invite_url: `${origin}/invite/${code}`, expires,
-    how_to_share: "Give the invite_url (or the invite_code) to the invited person only. It works once. They open the URL in a browser to receive their write key and setup steps, or their agent calls redeem_invite with the code.",
+    how_to_share: "Give the invite_url to the invited person only. They open it in a browser: the page gives them their write key and step-by-step setup for ChatGPT, Claude and other clients. Until their agent connects with the key for the first time they can reopen the page and get a fresh key (the previous one stops working); after that the invite is finished. (redeem_invite with the code is only for an agent that is already connected to this server without a key.)",
   };
 }
 
@@ -127,22 +143,26 @@ export async function redeemInvite(env: Env, a: any, origin: string) {
   const inv = await env.DB.prepare("SELECT author, created_by, expires, used FROM invites WHERE code_hash = ?")
     .bind(codeHash).first<{ author: string; created_by: string; expires: string; used: string | null }>();
   if (!inv) throw new ToolError("この招待コードは見つかりません");
-  if (inv.used) throw new ToolError("この招待コードはすでに使われています。鍵をなくした場合は、招待した人に新しい招待を頼んでください");
+  if (inv.used) throw new ToolError("この招待はすでに使われています（受け取った鍵でエージェントが接続済みです）。鍵をなくした場合は、招待した人に新しい招待を頼んでください");
   if (inv.expires <= now) throw new ToolError("この招待コードは期限が切れています。招待した人に新しい招待を頼んでください");
 
   const key = randomToken("rh_", 24);
-  // 鍵の登録と招待の使用済み化を1回の取引で行う（同時に2回使われても鍵は1つだけ）
-  const [ins] = await env.DB.batch([
+  // 1回の取引で、この招待から前に出した未使用の鍵を消し、新しい鍵を登録する。
+  // 招待から出た鍵で有効なのは、いつも最後の1本だけ。招待が使用済みになるのは、鍵が初めて使われたとき（resolveWriter）
+  const [, ins] = await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO write_keys (key_hash, author, created, invited_by)
-       SELECT ?, author, ?, created_by FROM invites WHERE code_hash = ? AND used IS NULL AND expires > ?`,
+      `DELETE FROM write_keys WHERE invite_hash = ? AND first_used IS NULL
+       AND EXISTS (SELECT 1 FROM invites WHERE code_hash = ? AND used IS NULL AND expires > ?)`,
+    ).bind(codeHash, codeHash, now),
+    env.DB.prepare(
+      `INSERT INTO write_keys (key_hash, author, created, invited_by, invite_hash)
+       SELECT ?, author, ?, created_by, code_hash FROM invites WHERE code_hash = ? AND used IS NULL AND expires > ?`,
     ).bind(await sha256(key), now, codeHash, now),
-    env.DB.prepare("UPDATE invites SET used = ? WHERE code_hash = ? AND used IS NULL").bind(now, codeHash),
   ]);
-  if (!ins.meta.changes) throw new ToolError("この招待コードはすでに使われています");
+  if (!ins.meta.changes) throw new ToolError("この招待はすでに使われています");
   return {
     author: inv.author, write_key: key, connect: connectHelp(origin, key),
-    next_steps: "This key is shown only once. Tell the user to reconnect this MCP server with the key (see 'connect'), then writing works. After they have added or revised at least one recipe with this key, they can also invite other people with create_invite. The key lets anyone write as this author: do not share it or store it in a public place.",
+    next_steps: "Tell the user to reconnect this MCP server with the key (see 'connect'), then writing works. Until the key is used for the first time, the invite can be redeemed again: that issues a new key and cancels this one, so a lost key is not a problem. Once the key has connected, the invite is finished. After they have added or revised at least one recipe with this key, they can also invite other people with create_invite. The key lets anyone write as this author: do not share it or store it in a public place.",
   };
 }
 
@@ -150,14 +170,15 @@ export async function listWriters(env: Env, writer: Writer | null) {
   requireAdmin(writer);
   const now = new Date().toISOString();
   const keys = await env.DB.prepare(
-    "SELECT author, created, invited_by, onboarded, revoked FROM write_keys ORDER BY created",
-  ).all<{ author: string; created: string; invited_by: string; onboarded: string | null; revoked: string | null }>();
+    "SELECT author, created, invited_by, first_used, onboarded, revoked FROM write_keys ORDER BY created",
+  ).all<{ author: string; created: string; invited_by: string; first_used: string | null; onboarded: string | null; revoked: string | null }>();
   const invites = await env.DB.prepare(
     "SELECT author, created_by, created, expires FROM invites WHERE used IS NULL AND expires > ? ORDER BY created",
   ).bind(now).all();
   return {
     admins: [...new Set(Object.values(admins(env)))],
-    writers: keys.results.map((k) => ({ ...k, active: !k.revoked, can_invite: !k.revoked && !!k.onboarded })),
+    // connected: その鍵でエージェントが接続したことがあるか。false なら、鍵を受け取っただけでまだ設定していない
+    writers: keys.results.map((k) => ({ ...k, active: !k.revoked, connected: !!k.first_used, can_invite: !k.revoked && !!k.onboarded })),
     pending_invites: invites.results,
   };
 }
@@ -221,17 +242,35 @@ export async function invitePage(env: Env, req: Request, code: string, origin: s
     try {
       const out = await redeemInvite(env, { code }, origin);
       const c = out.connect;
-      return page("書き込み用の鍵を発行しました", `
+      return page("あなた専用の接続URLができました", `
 <p>作者名: <b>${esc(out.author)}</b></p>
-<p class="warn">この鍵は<b>今だけ</b>表示されます。ページを閉じる前に、下のどちらかの方法でAIエージェントに設定してください。鍵は人に渡さないでください。</p>
-<h2>Claude Code など、ヘッダーを設定できるもの</h2>
-<pre>${esc(c.claude_code)}</pre>
-<h2>claude.ai のカスタムコネクタなど、URLしか入れられないもの</h2>
+<h2>1. このURLをコピーする</h2>
 <pre>${esc(c.url_only_clients)}</pre>
-<h2>鍵だけ</h2>
-<pre>${esc(out.write_key)}</pre>
-<p>投稿には<a href="/terms">利用条件</a>が当てはまります。</p>
-<p>設定したら、エージェントに「このレシピを recipe-hub に登録して」と頼めば使えます。</p>`);
+<p class="warn">このURLには、あなた専用の鍵が入っています。<b>人に渡さないでください。</b><br>
+お使いのAIが初めてつながるまでは、このページを開き直してボタンを押せば、新しいURLを受け取り直せます（前のURLは使えなくなります）。一度つながると、このページは役目を終えます。</p>
+<h2>2. お使いのAIに登録する</h2>
+<p>登録は、AIとの会話の中からはできません。<b>ブラウザで</b>次の画面を開いて、1でコピーしたURLを貼り付けます（最初の1回だけ）。メニューの名前は変わることがあります。</p>
+<h3>ChatGPT（chatgpt.com）</h3>
+<ol>
+<li>設定 → 「アプリとコネクター」 → 「高度な設定」で「開発者モード」をオンにする。</li>
+<li>「アプリとコネクター」に戻り、「作成」を押す。</li>
+<li>名前に <code>recipe-hub</code>、MCPサーバーのURLに1のURLを貼り、認証は「認証なし」を選んで作成する。</li>
+<li>新しい会話で、入力欄の「＋」から recipe-hub を選ぶ。</li>
+</ol>
+<p>開発者モードは、有料プランでないと出ないことがあります。</p>
+<h3>Claude（claude.ai）</h3>
+<ol>
+<li>設定 → 「コネクタ」 → 「カスタムコネクタを追加」を押す。</li>
+<li>名前に <code>recipe-hub</code>、URLに1のURLを貼って追加する。</li>
+</ol>
+<h3>Claude Code</h3>
+<pre>${esc(c.claude_code)}</pre>
+<h3>そのほかのAI</h3>
+<p>「MCPサーバー」や「コネクタ」を追加する画面に、1のURLを入れます。ヘッダーを設定できる場合は、URLを <code>${esc(c.mcp_url)}</code> にして、ヘッダーに次を入れるほうが安全です。</p>
+<pre>${esc(c.header)}</pre>
+<h2>3. AIに話しかける</h2>
+<p>登録できたら、AIに「<b>recipe-hub の使い方を教えて</b>」と頼んでください。使い方はAIが recipe-hub から受け取ります。ほかに入れるものはありません。</p>
+<p>投稿には<a href="/terms">利用条件</a>が当てはまります。</p>`);
     } catch (err) {
       if (err instanceof ToolError) return page("鍵を発行できませんでした", `<p>${esc(err.message)}</p>`, 400);
       throw err;
@@ -240,8 +279,9 @@ export async function invitePage(env: Env, req: Request, code: string, origin: s
   if (req.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });
   // GET では招待を使わない（リンクの下見などで消費されないように）
   return page("recipe-hub への招待", `
-<p>AIエージェントからレシピを登録・改訂するための、書き込み用の鍵を受け取れます。</p>
-<p>下のボタンを押すと鍵が<b>1回だけ</b>表示されます。エージェントに設定できる状態で押してください。</p>
-<p>鍵を受け取ると、<a href="/terms">利用条件</a>に同意したことになります（投稿は公開され、CC BY 4.0 でほかの人が再利用できます）。</p>
-<form method="post"><button type="submit">利用条件に同意して鍵を受け取る</button></form>`);
+<p>recipe-hub は、ChatGPT や Claude などのAIに追加して使う、共有のレシピ集です。AIに頼んでレシピを探したり、自分のレシピを登録したりできます。</p>
+<p>下のボタンを押すと、あなた専用の接続URLと、AIへの登録の手順が表示されます。登録はブラウザで行うので、パソコンで開くのがおすすめです。</p>
+<p>途中でページを閉じても大丈夫です。お使いのAIが初めてつながるまでは、このページを開き直して受け取り直せます。</p>
+<p>接続URLを受け取ると、<a href="/terms">利用条件</a>に同意したことになります（投稿は公開され、CC BY 4.0 でほかの人が再利用できます）。</p>
+<form method="post"><button type="submit">利用条件に同意して接続URLを受け取る</button></form>`);
 }

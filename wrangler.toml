@@ -13,6 +13,21 @@ database_name = "recipes"
 database_id = "33bc5b20-1651-4517-81bd-c793741b1088"
 migrations_dir = "worker/migrations"
 
+# 短い時間あたりの回数の上限（接続元ごと・書き手ごと）。1か所のデータセンターごとに数える、おおよその値
+[[ratelimits]]
+name = "RL_ANON"       # 鍵なしの接続: 接続元（IPアドレス）ごとに1分60回
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+[[ratelimits]]
+name = "RL_KEY"        # 鍵ありの接続: 書き手ごとに1分120回
+namespace_id = "1002"
+  [ratelimits.simple]
+  limit = 120
+  period = 60
+
 # 秘密の値は wrangler secret put で登録する（このファイルには書かない）
 #   GITHUB_TOKEN : このリポジトリの Contents 読み書きだけを許可したGitHubの鍵
 #   WRITE_KEYS   : {"<長いランダムな文字列>": "takehiro"} の形のJSON

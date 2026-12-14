@@ -190,7 +190,94 @@ export function validateRecipe(r: any, expectedId?: string, masters?: MasterInde
     }
   });
 
+  e.push(...limitErrors(r));
   return e;
+}
+
+// ---------- 大きさの上限と、知らない項目の除去 ----------
+// 誰でも書き込めるようにするので、1件のレシピが際限なく大きくならないようにする。
+
+export const NOTES_MAX = 10_000; // 人間向けメモ（Markdown）の文字数
+export const RECIPE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*){3}$/; // ジャンル/グループ/料理名/作者-日付
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+function limitErrors(r: any): string[] {
+  const e: string[] = [];
+  const text = (v: unknown, max: number, name: string) => {
+    if (v === undefined || v === null) return;
+    if (typeof v !== "string") e.push(`${name} は文字列で書いてください`);
+    else if (v.length > max) e.push(`${name} は${max}文字までです（今は${v.length}文字）`);
+    else if (CONTROL.test(v)) e.push(`${name} に制御文字が入っています`);
+  };
+  const count = (v: unknown, max: number, name: string) => {
+    if (Array.isArray(v) && v.length > max) e.push(`${name} は${max}件までです（今は${v.length}件）`);
+  };
+  const num = (v: unknown, name: string) => {
+    if (typeof v === "number" && (!Number.isFinite(v) || v > 1_000_000)) e.push(`${name} の数値が大きすぎます`);
+  };
+
+  text(r.title, 100, "title");
+  for (const k of ["genre", "group", "dish", "author"]) text(r[k], 50, k);
+  for (const k of ["genre_name", "group_name", "dish_name"]) text(r[k], 50, k);
+  text(r.summary, 500, "summary");
+  text(r.yield?.unit, 20, "yield.unit"); text(r.yield?.note, 100, "yield.note"); num(r.yield?.amount, "yield.amount");
+  text(r.derived_from?.note, 300, "derived_from.note");
+  if (r.tags !== undefined && !Array.isArray(r.tags)) e.push("tags は一覧で書いてください");
+  count(r.tags, 20, "tags"); (Array.isArray(r.tags) ? r.tags : []).forEach((t: unknown, i: number) => text(t, 30, `tags[${i}]`));
+  count(r.sources, 20, "sources");
+  (Array.isArray(r.sources) ? r.sources : []).forEach((s: any, i: number) => { text(s?.name, 200, `sources[${i}].name`); text(s?.url, 500, `sources[${i}].url`); });
+  count(r.equipment, 40, "equipment");
+  (Array.isArray(r.equipment) ? r.equipment : []).forEach((q: any, i: number) => { text(q?.id, 50, `equipment[${i}].id`); text(q?.note, 100, `equipment[${i}].note`); });
+  count(r.ingredients, 15, "ingredients（まとまり）");
+  let items = 0;
+  (Array.isArray(r.ingredients) ? r.ingredients : []).forEach((g: any, gi: number) => {
+    text(g?.group, 50, `ingredients[${gi}].group`);
+    (Array.isArray(g?.items) ? g.items : []).forEach((it: any, ii: number) => {
+      items++;
+      const w = `ingredients[${gi}].items[${ii}]`;
+      text(it?.id, 50, `${w}.id`); text(it?.name, 60, `${w}.name`); text(it?.note, 200, `${w}.note`); text(it?.original, 60, `${w}.original`);
+      num(it?.amount, `${w}.amount`); num(it?.approx_g, `${w}.approx_g`);
+      if (it?.optional !== undefined && typeof it.optional !== "boolean") e.push(`${w}.optional は true か false`);
+    });
+  });
+  if (items > 100) e.push(`材料は合計100件までです（今は${items}件）`);
+  count(r.steps, 60, "steps");
+  (Array.isArray(r.steps) ? r.steps : []).forEach((s: any, i: number) => {
+    text(s?.title, 60, `工程${i + 1}の title`); text(s?.text, 2000, `工程${i + 1}の text`); text(s?.heat, 30, `工程${i + 1}の heat`);
+    count(s?.equipment, 20, `工程${i + 1}の equipment`);
+    for (const k of ["minutes", "minutes_min", "minutes_max", "oven_c", "temp_c"]) num(s?.[k], `工程${i + 1}の ${k}`);
+  });
+  return e;
+}
+
+const pick = (o: any, keys: readonly string[]) => {
+  const out: Record<string, unknown> = {};
+  if (typeof o !== "object" || o === null || Array.isArray(o)) return o;
+  for (const k of keys) if (Object.prototype.hasOwnProperty.call(o, k) && o[k] !== undefined) out[k] = o[k];
+  return out;
+};
+const each = (v: unknown, f: (x: any) => unknown) => (Array.isArray(v) ? v.map(f) : v);
+
+// 様式にない項目を取り除く（AIが勝手に足した項目や、__proto__ などをファイルに残さない）
+export function stripUnknownFields(r: any): any {
+  const out: any = pick(r, [
+    "id", "title", "genre", "genre_name", "group", "group_name", "dish", "dish_name", "author", "created", "updated",
+    "status", "summary", "yield", "derived_from", "sources", "tags", "equipment", "ingredients", "steps",
+  ]);
+  if (typeof out !== "object" || out === null) return out;
+  if ("yield" in out) out.yield = pick(out.yield, ["amount", "unit", "note"]);
+  if (out.derived_from) out.derived_from = pick(out.derived_from, ["id", "author", "relation", "note"]);
+  if ("sources" in out) out.sources = each(out.sources, (s) => pick(s, ["name", "url", "accessed"]));
+  if ("equipment" in out) out.equipment = each(out.equipment, (q) => pick(q, ["id", "note"]));
+  if ("ingredients" in out) out.ingredients = each(out.ingredients, (g) => {
+    const grp: any = pick(g, ["group", "items"]);
+    if (grp && typeof grp === "object" && "items" in grp) {
+      grp.items = each(grp.items, (it) => pick(it, ["id", "name", "amount", "unit", "approx_g", "original", "optional", "note"]));
+    }
+    return grp;
+  });
+  if ("steps" in out) out.steps = each(out.steps, (s) => pick(s, ["title", "text", "minutes", "minutes_min", "minutes_max", "oven_c", "heat", "temp_c", "equipment"]));
+  return out;
 }
 
 // ---------- 置き場所 ----------

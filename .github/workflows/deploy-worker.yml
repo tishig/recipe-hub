@@ -6,6 +6,10 @@ on:
     paths: ["worker/src/**", "shared/**", "wrangler.toml", "package-lock.json"]
   workflow_dispatch: {}
 
+# このワークフローが GitHub に対してできるのは、リポジトリを読むことだけ
+permissions:
+  contents: read
+
 concurrency: deploy-worker
 
 jobs:

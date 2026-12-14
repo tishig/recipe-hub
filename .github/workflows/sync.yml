@@ -8,6 +8,10 @@ on:
     paths: ["recipes/**", "masters/**"]
   workflow_dispatch: {}
 
+# このワークフローが GitHub に対してできるのは、リポジトリを読むことだけ
+permissions:
+  contents: read
+
 concurrency: sync   # 写す作業が重ならないよう1つずつ
 
 jobs:

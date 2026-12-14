@@ -169,12 +169,12 @@ export const TOOL_DEFS = [
   },
   {
     name: "redeem_invite",
-    description: "Exchange a one-time invite code for a write key. No key needed. Use this when the user has an invite code (inv_...) and this connection cannot write yet. The key is returned only once: tell the user how to reconnect with it (see 'connect' in the result).",
+    description: "Exchange an invite code for a write key. No key needed. Use this when the user has an invite code (inv_...) and this connection cannot write yet. Tell the user how to reconnect with the key (see 'connect' in the result); in most chat apps the user has to do that themselves in the app's connector settings, so opening the invite link in a browser is usually easier for them. Until the key is first used, redeeming again issues a new key and cancels the previous one.",
     inputSchema: { type: "object", required: ["code"], properties: { code: { type: "string", description: "Invite code, e.g. 'inv_...'" } } },
   },
   {
     name: "create_invite",
-    description: "Create a one-time invite so another person's agent can get its own write key. Requires a write key that has already added or revised at least one recipe (admins can always invite). Returns an invite URL and code to hand to that person.",
+    description: "Create an invite so another person's agent can get its own write key (valid until their key first connects, or until it expires). Requires a write key that has already added or revised at least one recipe (admins can always invite). Returns an invite URL and code to hand to that person.",
     inputSchema: {
       type: "object", required: ["author"],
       properties: {

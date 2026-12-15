@@ -257,7 +257,7 @@ export async function invitePage(env: Env, req: Request, code: string, origin: s
 <li>名前に <code>recipe-hub</code>、MCPサーバーのURLに1のURLを貼り、認証は「認証なし」を選んで作成する。</li>
 <li>新しい会話で、入力欄の「＋」から recipe-hub を選ぶ。</li>
 </ol>
-<p>開発者モードは、有料プランでないと出ないことがあります。</p>
+<p>会社のワークスペースでは、管理者が開発者モードを許可していないと出ないことがあります。</p>
 <h3>Claude（claude.ai）</h3>
 <ol>
 <li>設定 → 「コネクタ」 → 「カスタムコネクタを追加」を押す。</li>

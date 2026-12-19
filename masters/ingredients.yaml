@@ -399,3 +399,8 @@
   aliases:
     - そば
   added_by: takehiro
+- id: pork-spare-ribs
+  name_ja: 豚スペアリブ
+  name_en: pork spare ribs
+  category: meat
+  added_by: takehiro
